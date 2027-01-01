@@ -1,0 +1,56 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; frame-src https: data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com; base-uri 'none'; object-src 'none'; form-action 'none'"><title>پنل ادمین</title><style>body{font-family:Tahoma,sans-serif;background:#f4f1ea;color:#0b1f49;margin:0;padding:14px;line-height:1.8}main{max-width:700px;margin:auto}
+form,section{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px}label{display:block;font-weight:bold;margin-top:8px}input,select,textarea{width:100%;box-sizing:border-box;font:inherit;padding:9px;border:1px solid #c9b98f;border-radius:10px}
+button{font:inherit;background:#e0ad45;color:#0b1f49;border:0;border-radius:10px;padding:9px 16px;margin:6px 0 0 6px}.row{border-bottom:1px solid #ddd;padding:8px 0}[hidden]{display:none!important}</style></head><body><main>
+<h1>پنل ادمین: پنجره امید</h1><p id="msg" role="status"></p>
+<form id="login"><label>ایمیل<input id="em" type="email" required dir="ltr"></label><label>رمز<input id="pw" type="password" required dir="ltr"></label><button>ورود</button></form>
+<div id="app" hidden><button id="out">خروج</button><button id="ver" hidden>ارسال ایمیل تأیید</button>
+<form id="f"><label>بخش<select id="section"><option value="about">درباره ما</option><option value="values">ارزش‌های ما</option><option value="beliefs">باورهای ما</option><option value="ministries">خدمات</option><option value="events">برنامه‌های کلیسا</option><option value="bible">کتاب مقدس</option><option value="teachings">تعلیمات</option><option value="beginners">راهنمای نوایمانان</option><option value="sermons">موعظه‌ها</option><option value="worship">سرودهای پرستشی</option><option value="articles">مقالات</option><option value="family">خانواده و جوانان</option><option value="testimonies">شهادت‌ها</option><option value="give">کمک و هدایا</option><option value="prayer">دعا</option><option value="faq">سوالات متداول</option></select></label>
+<label>عنوان فارسی<input id="title_fa"></label><label>متن فارسی<textarea id="text_fa" rows="6"></textarea></label>
+<label>English title<input id="title_en" dir="ltr"></label><label>English text<textarea id="text_en" rows="5" dir="ltr"></textarea></label>
+<label>پیوند ویدیو، صدا، PDF یا منبع (https)<input id="link" dir="ltr"></label><small>ویدیوی بزرگ‌تر از چند مگابایت را در YouTube (مثلاً Unlisted) یا یک هاست مستقیم بگذارید تا سایت سریع بماند.</small>
+<label>عکس پوشش (اختیاری)<input id="pic" type="file" accept="image/*"></label>
+<button id="ok">ذخیره</button><button type="button" id="no">پاک کردن فرم</button></form>
+<section><button id="imp">وارد کردن content.js به Firestore</button><button id="bak">دانلود پشتیبان JSON</button><div id="list"></div></section></div></main>
+<script src="content.js"></script><script src="firebase-config.js"></script>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import{getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged,sendEmailVerification}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import{getFirestore,collection,doc,addDoc,setDoc,updateDoc,deleteDoc,onSnapshot}from"https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t;
+const app=initializeApp(window.FIREBASE_CONFIG),auth=getAuth(app),db=getFirestore(app);
+const F=["section","title_fa","text_fa","title_en","text_en","link"];
+let items=[],edit=null,unsub=null;
+const reset=()=>{edit=null;$("f").reset();$("ok").textContent="ذخیره";};
+$("no").onclick=reset;
+const fail=e=>say("❌ انجام نشد: "+(e.code||e.message));
+$("login").onsubmit=async e=>{e.preventDefault();try{await signInWithEmailAndPassword(auth,$("em").value.trim(),$("pw").value);$("pw").value="";say("");}catch(x){say("❌ ایمیل یا رمز درست نیست.");}};
+$("out").onclick=()=>signOut(auth);
+$("ver").onclick=()=>sendEmailVerification(auth.currentUser).then(()=>say("ایمیل فرستاده شد. بعد از تأیید، خارج و دوباره وارد شوید."),fail);
+onAuthStateChanged(auth,u=>{$("login").hidden=!!u;$("app").hidden=!u;$("ver").hidden=!u||u.emailVerified;unsub?.();unsub=null;
+ if(u)unsub=onSnapshot(collection(db,"items"),s=>{items=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(b.created||0)-(a.created||0));list();},fail);});
+function btn(t,fn){const b=document.createElement("button");b.textContent=t;b.onclick=fn;return b;}
+function list(){$("list").textContent="";for(const it of items){const r=document.createElement("div");r.className="row";const s=document.createElement("div");s.textContent=(it.title_fa||it.title_en||"بدون عنوان")+" — "+it.section;
+ r.append(s,btn("ویرایش",()=>{edit=it;F.forEach(k=>$(k).value=it[k]||"");$("ok").textContent="ذخیره تغییرات";$("f").scrollIntoView();}),
+ btn("حذف",()=>{if(confirm("این مطلب حذف شود؟"))deleteDoc(doc(db,"items",it.id)).then(()=>say("✅ حذف شد."),fail);}));$("list").append(r);}}
+async function shrink(src,max=900){const b=await createImageBitmap(src);const k=Math.min(1,max/Math.max(b.width,b.height));const c=document.createElement("canvas");c.width=b.width*k;c.height=b.height*k;c.getContext("2d").drawImage(b,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.78);}
+$("f").onsubmit=async e=>{e.preventDefault();const d={};F.forEach(k=>d[k]=$(k).value.trim());
+ if(d.link){try{if(new URL(d.link).protocol!=="https:")throw 0;}catch{return say("❌ پیوند باید درست و با https:// باشد.");}}
+ if(!d.title_fa&&!d.title_en)return say("❌ عنوان را بنویسید.");
+ $("ok").disabled=true;say("در حال ذخیره…");
+ try{const pic=$("pic").files[0];if(pic)d.cover=await shrink(pic);
+  if(edit)await updateDoc(doc(db,"items",edit.id),d);else await addDoc(collection(db,"items"),{...d,created:Date.now()});
+  reset();say("✅ ذخیره شد و در سایت دیده می‌شود.");}catch(x){fail(x);}
+ $("ok").disabled=false;};
+const hash=s=>{let h=5381;for(const c of s)h=(h*33^c.codePointAt(0))>>>0;return "legacy-"+h.toString(36);};
+$("imp").onclick=async()=>{const old=window.SITE_CONTENT;if(!Array.isArray(old)||!old.length)return say("content.js خالی است یا پیدا نشد.");
+ $("imp").disabled=true;let good=0;const bad=[];
+ for(const[i,o]of old.entries()){const id=hash(JSON.stringify(o));try{if(items.some(x=>x.id===id)){good++;continue;}
+  const d={...o,created:i+1};if(String(d.file).startsWith("data:image/")){d.file=await shrink(await(await fetchData(d.file)));}
+  if(JSON.stringify(d).length*1.5>1000000&&new TextEncoder().encode(JSON.stringify(d)).length>950000)throw new Error("big");
+  await setDoc(doc(db,"items",id),d);good++;}catch{bad.push(o.title_fa||o.title_en||i+1);}}
+ try{if(!bad.length)await setDoc(doc(db,"meta","state"),{migrated:true});}catch(x){fail(x);}
+ say("وارد شد: "+good+(bad.length?" | وارد نشد (فایل بزرگ یا خطا؛ content.js را نگه دارید): "+bad.join("، "):" ✅ همه مطالب"));$("imp").disabled=false;};
+async function fetchData(u){const[h,b]=u.split(",");return new Blob([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],{type:h.slice(5).split(";")[0]});}
+$("bak").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(items,null,2)],{type:"application/json"}));a.download="backup.json";a.click();};
+</script></body></html>
